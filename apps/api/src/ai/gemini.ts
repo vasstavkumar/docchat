@@ -4,6 +4,8 @@ import { logger } from "../logger.js";
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const EMBED_DIM = 768;
 const EMBED_BATCH = 100;
+const GENERATE_TIMEOUT_MS = 25_000;
+const OVERLOAD_COOLDOWN_MS = 120_000;
 
 export class AiUnavailableError extends Error {
   constructor(message = "The AI service is temporarily unavailable") {
@@ -65,7 +67,7 @@ function buildBody(model: string, req: GenerateRequest) {
     generationConfig.responseJsonSchema = req.schema;
   }
   if (!isGemma(model) && !noThinkingConfig.has(model)) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
   }
   const userParts: Part[] = [{ text: req.user }];
   if (!jsonMode) {
@@ -110,14 +112,16 @@ export function parseJsonLoose(text: string): unknown {
 
 /** Tries each configured model in order; quota and overload errors move on to the next model. */
 export async function generateJson<T>(req: GenerateRequest, parse: (value: unknown) => T): Promise<GenerateResult & { value: T }> {
-  const models = config.GEMINI_ANSWER_MODELS.filter((m) => !disabled.has(m));
+  const enabled = config.GEMINI_ANSWER_MODELS.filter((m) => !disabled.has(m));
+  const ready = enabled.filter((m) => (cooldownUntil.get(m) ?? 0) <= Date.now());
+  const soonest = [...enabled].sort((x, y) => (cooldownUntil.get(x) ?? 0) - (cooldownUntil.get(y) ?? 0)).slice(0, 1);
+  const models = ready.length ? ready : soonest;
   let lastError: unknown;
   for (const model of models) {
-    if ((cooldownUntil.get(model) ?? 0) > Date.now()) continue;
     for (let attempt = 0; attempt < 3; attempt++) {
       const started = Date.now();
       try {
-        const response = await call(model, "generateContent", buildBody(model, req), 60_000);
+        const response = await call(model, "generateContent", buildBody(model, req), GENERATE_TIMEOUT_MS);
         const text = extractText(response);
         const value = parse(parseJsonLoose(text));
         logger.info("ai generate", { model, ms: Date.now() - started, tokens: response?.usageMetadata?.totalTokenCount });
@@ -148,10 +152,7 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
           }
           if (err.status >= 500) {
             logger.warn("ai upstream error", { model, status: err.status });
-            if (attempt === 0) {
-              await sleep(800);
-              continue;
-            }
+            cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
             break;
           }
           logger.warn("ai request rejected", { model, status: err.status });
@@ -159,6 +160,7 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
         }
         if (err instanceof Error && err.name === "TimeoutError") {
           logger.warn("ai timeout", { model });
+          cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
           break;
         }
         logger.warn("ai bad output", { model, attempt });

@@ -1,15 +1,10 @@
 import pg from "pg";
-import pgvector from "pgvector/pg";
 import { config } from "./config.js";
 
 export const pool = new pg.Pool({
   connectionString: config.DATABASE_URL,
   max: 10,
   ssl: /sslmode=require/.test(config.DATABASE_URL) ? { rejectUnauthorized: false } : undefined,
-});
-
-pool.on("connect", (client) => {
-  void pgvector.registerTypes(client);
 });
 
 export type Tx = pg.PoolClient;
