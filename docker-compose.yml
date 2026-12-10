@@ -11,7 +11,9 @@ services:
       - "5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
-      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    configs:
+      - source: init-db
+        target: /docker-entrypoint-initdb.d/init-db.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d docchat"]
       interval: 2s
@@ -54,3 +56,8 @@ services:
 
 volumes:
   db-data:
+
+configs:
+  init-db:
+    content: |
+      CREATE ROLE docchat_app LOGIN PASSWORD 'docchat_app' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
