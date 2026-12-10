@@ -2,7 +2,7 @@
 
 Upload contracts, policies, manuals and reports, then ask questions in plain language. Every sentence in an answer comes with a verbatim quote from your documents, checked by the server before you see it. If the documents don't contain the answer, DocChat says so instead of guessing.
 
-- **Live:** https://vercel.app
+- **Live:** https://docchat-iota.vercel.app
 - **Run locally:** `cp .env.example .env`, add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com), then `docker compose up --build` and open http://localhost:3000
 - **Spec:** [`docs/PRD.md`](docs/PRD.md) · **API:** [`docs/API.md`](docs/API.md) · **Evals:** [`eval/README.md`](eval/README.md) · **AI setup:** [`docs/AI_LOG.md`](docs/AI_LOG.md)
 
