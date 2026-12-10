@@ -25,6 +25,7 @@ export type Diagnostics = {
   topSimilarity: number | null;
   model: string | null;
   rewrittenQuestion: string | null;
+  repaired?: boolean;
   droppedSentences: number;
   dropReasons: string[];
 };
@@ -84,32 +85,51 @@ export async function answerQuestion(args: {
     return { status: "not_found", nearby, model: null, diagnostics: { ...base, reason: "gate", model: null } };
   }
 
-  const { value: draft, model } = await generateJson(
-    {
-      system: ANSWER_SYSTEM,
-      user: answerPrompt(rewritten ? `${question}\n(In context: ${rewritten})` : question, retrieval.passages, history.slice(-3)),
-      schema: ANSWER_SCHEMA,
-      budgetMs: 30_000,
-    },
-    (v) => draftSchema.parse(v),
-  );
+  const prompt = answerPrompt(rewritten ? `${question}\n(In context: ${rewritten})` : question, retrieval.passages, history.slice(-3));
+  const verifyAgainst = `${question} ${rewritten ?? ""}`;
+  const draftOnce = (user: string) =>
+    generateJson({ system: ANSWER_SYSTEM, user, schema: ANSWER_SCHEMA, budgetMs: 30_000 }, (v) => draftSchema.parse(v));
 
+  let { value: draft, model } = await draftOnce(prompt);
   if (draft.status === "not_found" || draft.sentences.length === 0) {
     return { status: "not_found", nearby, model, diagnostics: { ...base, reason: "model", model } };
   }
 
-  const verified = verifyAnswer(draft.sentences, retrieval.passages, `${question} ${rewritten ?? ""}`);
+  let verified = verifyAnswer(draft.sentences, retrieval.passages, verifyAgainst);
+  let repaired = false;
+  if (verified.sentences.length === 0 && verified.dropped.length > 0) {
+    const retry = await draftOnce(`${prompt}\n\n${repairNote(verified.dropped.map((d) => d.reason))}`).catch(() => null);
+    if (retry && retry.value.status === "answered") {
+      const second = verifyAnswer(retry.value.sentences, retrieval.passages, verifyAgainst);
+      if (second.sentences.length > 0) {
+        ({ value: draft, model } = retry);
+        verified = second;
+        repaired = true;
+      }
+    }
+  }
+
   const diagnostics: Diagnostics = {
     ...base,
     reason: null,
     model,
+    repaired,
     droppedSentences: verified.dropped.length,
     dropReasons: verified.dropped.map((d) => d.reason),
   };
-  logger.info("answer verified", { model, kept: verified.sentences.length, dropped: verified.dropped.length });
+  logger.info("answer verified", { model, kept: verified.sentences.length, dropped: verified.dropped.length, repaired });
 
   if (verified.sentences.length === 0) {
     return { status: "not_found", nearby, model, diagnostics: { ...diagnostics, reason: "verification" } };
   }
   return { status: "answered", content: renderAnswer(verified.sentences), citations: verified.citations, model, diagnostics };
+}
+
+function repairNote(reasons: string[]): string {
+  const issues = new Set(reasons);
+  const notes = ["Your previous answer could not be verified against the passages."];
+  if (issues.has("ungrounded_number")) notes.push("Every number must be copied exactly as written in your quote: same digits, separators and units. Do not convert units or round.");
+  if (issues.has("quote_not_found") || issues.has("quote_too_short")) notes.push("Each quote must be copied character-for-character from the passage and contain the stated fact.");
+  if (issues.has("no_citation") || issues.has("unknown_passage")) notes.push("Every sentence needs a citation to one of the given passage ids.");
+  return notes.join(" ");
 }
