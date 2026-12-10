@@ -16,7 +16,7 @@ const schema = z.object({
   GEMINI_EMBED_MODEL: z.string().optional().transform((v) => v?.trim() || "gemini-embedding-001"),
   FALLBACK_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
   FALLBACK_API_KEY: z.string().optional(),
-  FALLBACK_MODELS: csv("openai/gpt-oss-120b,llama-3.3-70b-versatile"),
+  FALLBACK_MODELS: csv("openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b"),
   SESSION_SECRET: z.string().min(16).default("local-dev-session-secret-change-me"),
   WEB_ORIGIN: z.string().default("http://localhost:3000"),
   MAX_UPLOAD_MB: z.coerce.number().default(50),

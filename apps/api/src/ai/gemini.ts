@@ -77,6 +77,7 @@ async function generateCompatible(model: string, req: GenerateRequest, timeoutMs
       temperature: req.temperature ?? 0,
       max_tokens: req.maxOutputTokens ?? 4096,
       response_format: { type: "json_object" },
+      ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
       messages: [
         { role: "system", content: `${req.system}\n\nRespond with a single JSON object matching this JSON schema:\n${JSON.stringify(req.schema)}` },
         { role: "user", content: req.user },
