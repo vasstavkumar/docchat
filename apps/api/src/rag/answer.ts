@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AiUnavailableError, embedQuery, generateJson } from "../ai/gemini.js";
+import { embedQuery, generateJson } from "../ai/gemini.js";
 import { withUser } from "../db.js";
 import { logger } from "../logger.js";
 import { ANSWER_SCHEMA, ANSWER_SYSTEM, REWRITE_SCHEMA, REWRITE_SYSTEM, answerPrompt, rewritePrompt } from "./prompts.js";
@@ -50,12 +50,12 @@ async function standaloneQuestion(question: string, history: Turn[]): Promise<st
         user: rewritePrompt(question, history.slice(-3)),
         schema: REWRITE_SCHEMA,
         maxOutputTokens: 256,
+        budgetMs: 8_000,
       },
       (v) => z.object({ standalone: z.string().min(1).max(1000) }).parse(v),
     );
     return value.standalone.trim();
-  } catch (err) {
-    if (err instanceof AiUnavailableError) throw err;
+  } catch {
     return fallback;
   }
 }
@@ -89,6 +89,7 @@ export async function answerQuestion(args: {
       system: ANSWER_SYSTEM,
       user: answerPrompt(rewritten ? `${question}\n(In context: ${rewritten})` : question, retrieval.passages, history.slice(-3)),
       schema: ANSWER_SCHEMA,
+      budgetMs: 30_000,
     },
     (v) => draftSchema.parse(v),
   );

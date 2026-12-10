@@ -20,6 +20,7 @@ type GenerateRequest = {
   schema: object;
   temperature?: number;
   maxOutputTokens?: number;
+  budgetMs?: number;
 };
 type GenerateResult = { text: string; model: string };
 
@@ -117,11 +118,15 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
   const soonest = [...enabled].sort((x, y) => (cooldownUntil.get(x) ?? 0) - (cooldownUntil.get(y) ?? 0)).slice(0, 1);
   const models = ready.length ? ready : soonest;
   let lastError: unknown;
+  const deadline = Date.now() + (req.budgetMs ?? 40_000);
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 1500) break;
       const started = Date.now();
+      const timeoutMs = Math.min(GENERATE_TIMEOUT_MS, remaining);
       try {
-        const response = await call(model, "generateContent", buildBody(model, req), GENERATE_TIMEOUT_MS);
+        const response = await call(model, "generateContent", buildBody(model, req), timeoutMs);
         const text = extractText(response);
         const value = parse(parseJsonLoose(text));
         logger.info("ai generate", { model, ms: Date.now() - started, tokens: response?.usageMetadata?.totalTokenCount });
@@ -159,8 +164,8 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
           break;
         }
         if (err instanceof Error && err.name === "TimeoutError") {
-          logger.warn("ai timeout", { model });
-          cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
+          logger.warn("ai timeout", { model, timeoutMs });
+          if (timeoutMs === GENERATE_TIMEOUT_MS) cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
           break;
         }
         logger.warn("ai bad output", { model, attempt });
