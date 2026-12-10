@@ -30,6 +30,7 @@ services:
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-}
       SESSION_SECRET: ${SESSION_SECRET:-local-dev-session-secret-change-me}
       WEB_ORIGIN: http://localhost:3000
+      COOKIE_SECURE: "false"
       PORT: "4000"
     depends_on:
       db:
