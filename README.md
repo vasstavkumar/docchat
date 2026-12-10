@@ -49,9 +49,20 @@ Next.js (Vercel) ──/api rewrite, first-party cookie──▶ Express API (Re
 
 `npm run eval` runs the whole product over HTTP against fixture documents written for this project: a services agreement, an annual report with multi-page tables, two travel-policy versions, a memo containing a prompt injection, a handbook, a DOCX and a Markdown brief. It has 49 golden cases across fact, table, multi-hop, unanswerable, near-miss, version, injection and follow-up questions, plus isolation, versioning and deletion probes. `--calibrate` runs retrieval only and recommends the abstention threshold from the data. Details are in [`eval/README.md`](eval/README.md).
 
-<!-- EVAL_RESULTS -->
+**Latest full run** (10 Dec 2026, free tiers, full report in [`eval/REPORT.md`](eval/REPORT.md)):
 
-`npm test` runs 49 unit and integration tests against a real Postgres. AI is mocked, so they cost no quota. They cover the verifier, parsing and tables, chunking, cross-tenant isolation at both the HTTP and SQL level, version promotion and hard delete. CI runs typecheck, tests, build and gitleaks.
+| Metric | Result | Target |
+|---|---|---|
+| Answerable questions correct | **100%** (38/38) | ≥ 90% |
+| Unanswerable questions declined (incl. 5 near-misses) | **100%** (11/11) | ≥ 95% |
+| Citations whose quote is on the cited page (re-checked by the harness) | **100%** (52/52) | 100% |
+| Retrieval recall@8 / MRR | **100%** / 0.90 | |
+| Isolation (34 checks), version, delete, injection probes | **all pass** | pass |
+| Latency p50 / p95 | 5.1 s / 19.8 s | |
+
+Read these numbers honestly. The golden set is 49 cases over documents written for this project, so it is a regression suite, not a benchmark. An earlier full run scored 94.7% on answerable questions: two table answers came from fallback models that restated a figure ("$129.8 million" instead of "129,843 thousand"), and the verifier correctly rejected them. That led to the one-shot repair pass ([`answer.ts`](apps/api/src/rag/answer.ts)), which is covered by tests. p95 latency reflects free-tier overload retries; with the primary model healthy, answers take 1–3 s.
+
+`npm test` runs 53 unit and integration tests against a real Postgres. AI is mocked, so they cost no quota. They cover the verifier, parsing and tables, chunking, cross-tenant isolation at both the HTTP and SQL level, version promotion and hard delete. CI runs typecheck, tests, build and gitleaks.
 
 ## Decisions and trade-offs
 
