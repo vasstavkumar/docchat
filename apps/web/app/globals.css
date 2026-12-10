@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-accent-50: oklch(0.97 0.014 265);
+  --color-accent-100: oklch(0.93 0.03 265);
+  --color-accent-200: oklch(0.87 0.06 266);
+  --color-accent-500: oklch(0.6 0.17 268);
+  --color-accent-600: oklch(0.53 0.19 268);
+  --color-accent-700: oklch(0.46 0.18 268);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-white text-zinc-900 antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent-500;
+  }
+
+  dialog::backdrop {
+    background: rgb(24 24 27 / 0.35);
+  }
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-zinc-300) transparent;
+}
+
+.prose-answer {
+  @apply text-[15px] leading-7 text-zinc-800;
+
+  & > * + * {
+    @apply mt-3;
+  }
+
+  & ul {
+    @apply list-disc pl-5;
+  }
+
+  & ol {
+    @apply list-decimal pl-5;
+  }
+
+  & li + li {
+    @apply mt-1;
+  }
+
+  & h1,
+  & h2,
+  & h3,
+  & h4 {
+    @apply font-semibold text-zinc-900;
+  }
+
+  & strong {
+    @apply font-semibold text-zinc-900;
+  }
+
+  & code {
+    @apply rounded bg-zinc-100 px-1 py-0.5 font-mono text-[13px];
+  }
+
+  & pre {
+    @apply overflow-x-auto rounded-lg bg-zinc-50 p-3 text-[13px];
+  }
+
+  & pre code {
+    @apply bg-transparent p-0;
+  }
+
+  & blockquote {
+    @apply border-l-2 border-zinc-200 pl-3 text-zinc-600;
+  }
+
+  & table {
+    @apply block w-full overflow-x-auto border-collapse text-sm;
+  }
+
+  & th,
+  & td {
+    @apply border border-zinc-200 px-2.5 py-1.5 text-left align-top;
+  }
+
+  & th {
+    @apply bg-zinc-50 font-medium;
+  }
+}
