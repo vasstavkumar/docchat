@@ -28,6 +28,9 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env}
       GEMINI_ANSWER_MODELS: ${GEMINI_ANSWER_MODELS:-}
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-}
+      FALLBACK_API_KEY: ${FALLBACK_API_KEY:-}
+      FALLBACK_BASE_URL: ${FALLBACK_BASE_URL:-https://api.groq.com/openai/v1}
+      FALLBACK_MODELS: ${FALLBACK_MODELS:-}
       SESSION_SECRET: ${SESSION_SECRET:-local-dev-session-secret-change-me}
       WEB_ORIGIN: http://localhost:3000
       COOKIE_SECURE: "false"

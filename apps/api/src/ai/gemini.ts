@@ -5,7 +5,8 @@ const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const EMBED_DIM = 768;
 const EMBED_BATCH = 100;
 const GENERATE_TIMEOUT_MS = 25_000;
-const OVERLOAD_COOLDOWN_MS = 120_000;
+const OVERLOAD_COOLDOWN_MS = 30_000;
+const TIMEOUT_COOLDOWN_MS = 120_000;
 
 export class AiUnavailableError extends Error {
   constructor(message = "The AI service is temporarily unavailable") {
@@ -51,6 +52,46 @@ async function call(model: string, method: string, body: unknown, timeoutMs: num
   const retryDelay = payload?.error?.details?.find((d: any) => d.retryDelay)?.retryDelay as string | undefined;
   const retryAfterMs = retryDelay ? Math.ceil(parseFloat(retryDelay) * 1000) : undefined;
   throw new ApiError(res.status, payload?.error?.message ?? res.statusText, retryAfterMs);
+}
+
+const FALLBACK_PREFIX = "fallback:";
+
+function answerModels(): string[] {
+  const fallback = config.FALLBACK_API_KEY ? config.FALLBACK_MODELS.map((m) => FALLBACK_PREFIX + m) : [];
+  return [...config.GEMINI_ANSWER_MODELS, ...fallback];
+}
+
+async function generateOnce(model: string, req: GenerateRequest, timeoutMs: number): Promise<{ text: string; tokens?: number }> {
+  if (model.startsWith(FALLBACK_PREFIX)) return generateCompatible(model.slice(FALLBACK_PREFIX.length), req, timeoutMs);
+  const response = await call(model, "generateContent", buildBody(model, req), timeoutMs);
+  return { text: extractText(response), tokens: response?.usageMetadata?.totalTokenCount };
+}
+
+/** Any OpenAI-compatible chat API (Groq, Cerebras, OpenRouter); used only after every Gemini model is unavailable. */
+async function generateCompatible(model: string, req: GenerateRequest, timeoutMs: number): Promise<{ text: string; tokens?: number }> {
+  const res = await fetch(`${config.FALLBACK_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${config.FALLBACK_API_KEY}` },
+    body: JSON.stringify({
+      model,
+      temperature: req.temperature ?? 0,
+      max_tokens: req.maxOutputTokens ?? 4096,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: `${req.system}\n\nRespond with a single JSON object matching this JSON schema:\n${JSON.stringify(req.schema)}` },
+        { role: "user", content: req.user },
+      ],
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const payload: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const retryAfter = Number(res.headers.get("retry-after"));
+    throw new ApiError(res.status, payload?.error?.message ?? res.statusText, retryAfter ? retryAfter * 1000 : undefined);
+  }
+  const text = payload?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text) throw new ApiError(502, "No content");
+  return { text, tokens: payload?.usage?.total_tokens };
 }
 
 function isGemma(model: string) {
@@ -113,7 +154,7 @@ export function parseJsonLoose(text: string): unknown {
 
 /** Tries each configured model in order; quota and overload errors move on to the next model. */
 export async function generateJson<T>(req: GenerateRequest, parse: (value: unknown) => T): Promise<GenerateResult & { value: T }> {
-  const enabled = config.GEMINI_ANSWER_MODELS.filter((m) => !disabled.has(m));
+  const enabled = answerModels().filter((m) => !disabled.has(m));
   const ready = enabled.filter((m) => (cooldownUntil.get(m) ?? 0) <= Date.now());
   const soonest = [...enabled].sort((x, y) => (cooldownUntil.get(x) ?? 0) - (cooldownUntil.get(y) ?? 0)).slice(0, 1);
   const models = ready.length ? ready : soonest;
@@ -126,10 +167,9 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
       const started = Date.now();
       const timeoutMs = Math.min(GENERATE_TIMEOUT_MS, remaining);
       try {
-        const response = await call(model, "generateContent", buildBody(model, req), timeoutMs);
-        const text = extractText(response);
+        const { text, tokens } = await generateOnce(model, req, timeoutMs);
         const value = parse(parseJsonLoose(text));
-        logger.info("ai generate", { model, ms: Date.now() - started, tokens: response?.usageMetadata?.totalTokenCount });
+        logger.info("ai generate", { model, ms: Date.now() - started, tokens });
         return { text, model, value };
       } catch (err) {
         lastError = err;
@@ -156,7 +196,11 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
             break;
           }
           if (err.status >= 500) {
-            logger.warn("ai upstream error", { model, status: err.status });
+            logger.warn("ai upstream error", { model, status: err.status, attempt });
+            if (attempt === 0 && deadline - Date.now() > 4000) {
+              await sleep(600 + Math.random() * 900);
+              continue;
+            }
             cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
             break;
           }
@@ -165,7 +209,7 @@ export async function generateJson<T>(req: GenerateRequest, parse: (value: unkno
         }
         if (err instanceof Error && err.name === "TimeoutError") {
           logger.warn("ai timeout", { model, timeoutMs });
-          if (timeoutMs === GENERATE_TIMEOUT_MS) cooldownUntil.set(model, Date.now() + OVERLOAD_COOLDOWN_MS);
+          if (timeoutMs === GENERATE_TIMEOUT_MS) cooldownUntil.set(model, Date.now() + TIMEOUT_COOLDOWN_MS);
           break;
         }
         logger.warn("ai bad output", { model, attempt });
