@@ -33,7 +33,7 @@ const config = {
   delayMs: Number(process.env.EVAL_DELAY_MS ?? 1500),
   maxRetries: Number(process.env.EVAL_MAX_RETRIES ?? 5),
   ingestTimeoutMs: Number(process.env.EVAL_INGEST_TIMEOUT_MS ?? 15 * 60_000),
-  currentThreshold: Number(process.env.RETRIEVAL_MIN_SIMILARITY ?? 0.55),
+  currentThreshold: Number(process.env.RETRIEVAL_MIN_SIMILARITY ?? 0.6),
 };
 
 function selectCases(golden: GoldenCase[]): GoldenCase[] {

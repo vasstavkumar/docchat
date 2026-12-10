@@ -9,8 +9,8 @@
     "dev": "docker compose up db -d && npm run dev --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm test --workspace apps/api",
-    "eval": "npm run eval --workspace apps/api"
+    "test": "npm test --workspace apps/api --",
+    "eval": "npm run eval --workspace apps/api --"
   },
   "engines": {
     "node": ">=22"

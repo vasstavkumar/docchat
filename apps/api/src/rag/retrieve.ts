@@ -10,7 +10,7 @@ const CANDIDATES = 40;
 
 export const retrievalConfig = {
   topK: Number(process.env.RETRIEVAL_TOP_K ?? 8),
-  minSimilarity: Number(process.env.RETRIEVAL_MIN_SIMILARITY ?? 0.55),
+  minSimilarity: Number(process.env.RETRIEVAL_MIN_SIMILARITY ?? 0.6),
   lexicalSlack: 0.07,
 };
 
