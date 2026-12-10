@@ -134,20 +134,20 @@ Next.js (App Router, Tailwind)  ──HTTPS, cookie session──▶  Express AP
                                                           │
                                    ┌──────────────────────┼─────────────────────────┐
                                    ▼                      ▼                         ▼
-                         Postgres 16 + pgvector      Job worker (pg-boss;      Gemini API, free tier
+                         Postgres 16 + pgvector      Job worker (Postgres      Gemini API, free tier
                          (data, vectors, FTS,        runs inside the API       (answers, overview,
                           files, sessions, jobs)     process on the free host)  embeddings) — see §6.9
 ```
 - **One Postgres for everything** (rows, vectors, full-text search, job queue, sessions, and the files themselves as `bytea`. The free host's disk is wiped on restart, so files can't live there). Why: one transaction can delete a document *and* every derived artifact, RLS covers all of it, and there is no separate vector DB that could keep orphaned copies. Trade-off: it won't scale to millions of chunks per user. That's fine for v1.
-- Monorepo: `apps/web`, `apps/api` (API + worker entrypoints), `packages/shared` (zod schemas and types shared by both).
-- ORM / migrations: Drizzle (typed SQL, plays well with RLS and raw pgvector queries).
+- Monorepo: `apps/web`, `apps/api` (API + worker entrypoint); the shared contract is `docs/API.md`.
+- Data access: plain parameterised SQL via `pg` with numbered `.sql` migrations; pgvector, RLS and full-text are easier to read as SQL than through an ORM. Job queue is a Postgres table claimed with `FOR UPDATE SKIP LOCKED`.
 
 ### 6.2 Data model and isolation
 Tables (all with `user_id`, all under RLS): `users`, `sessions`, `documents` (logical doc), `document_versions` (file, status, page count, `is_current`), `pages` (text per page), `chunks` (text, page span, section path, `tsvector`, `embedding vector`), `doc_overviews`, `conversations`, `messages`, `citations` (message → chunk, quote, page).
 
 - Every API request runs inside a transaction that does `SET LOCAL app.user_id = $sessionUser`. RLS policies: `USING (user_id = current_setting('app.user_id')::uuid)`. The app connects as a role **without** `BYPASSRLS`.
 - Every vector and keyword query also filters on `user_id` and `is_current` explicitly. That gives defence in depth and lets Postgres use the indexes.
-- IDs are UUIDv7 (not enumerable). A missing or not-owned resource returns 404, never 403.
+- IDs are random UUIDs (not enumerable). A missing or not-owned resource returns 404, never 403.
 - No cross-user caches. Any cache (embeddings of questions, etc.) is keyed by user.
 - Logs record IDs, timings and token counts only, never text.
 
@@ -243,7 +243,7 @@ Quality targets on the eval set: ≥ 90% correct on answerable questions, ≥ 95
 
 | Window | Work |
 |---|---|
-| H0–3 | Repo, monorepo skeleton, docker compose, Postgres + pgvector, Drizzle schema + RLS, CLAUDE.md, AI_LOG.md |
+| H0–3 | Repo, monorepo skeleton, docker compose, Postgres + pgvector, SQL schema + RLS, CLAUDE.md, AI_LOG.md |
 | H3–8 | Auth (signup/login/sessions), upload endpoint, library UI |
 | H8–16 | Ingestion: pdfjs page parsing, chunking, embeddings, job states, progress UI; DOCX/TXT |
 | H16–24 | Hybrid retrieval, sufficiency gate, Gemini JSON answers + server-side quote verification, model fallback + quota handling, chat UI, citation panel |

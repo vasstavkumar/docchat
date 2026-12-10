@@ -3,7 +3,7 @@
 The product spec is `docs/PRD.md`. Read it before changing behaviour. This file holds the rules for working in the repo.
 
 ## Stack (fixed by the brief)
-- TypeScript everywhere. `apps/web` = Next.js (App Router) + Tailwind. `apps/api` = Express API + in-process ingestion worker. `packages/shared` = zod schemas and types shared by both.
+- TypeScript everywhere. `apps/web` = Next.js (App Router) + Tailwind. `apps/api` = Express API + in-process ingestion worker. The HTTP contract both sides follow is `docs/API.md`.
 - Postgres 16 + pgvector is the only store: rows, vectors, full-text search, job queue, sessions and file bytes.
 - AI = Gemini API, free tier only. Model names come from env (`GEMINI_ANSWER_MODELS`, `GEMINI_EMBED_MODEL`), never hard-coded in logic.
 
